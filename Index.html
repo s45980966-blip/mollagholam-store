@@ -1,1 +1,181 @@
 
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>شیرآلات ملاغلام</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Tahoma;background:#f2f5f6;color:#222}
+header{background:#123b50;color:white;text-align:center;padding:28px 12px}
+header h1{margin:0 0 12px}
+nav{background:white;padding:13px;text-align:center;position:sticky;top:0}
+nav a{margin:0 9px;color:#123b50;text-decoration:none}
+main{max-width:950px;margin:auto;padding:16px}
+h2{color:#123b50}
+button{border:0;border-radius:8px;padding:11px 15px;background:#087b65;color:white;margin:4px;cursor:pointer}
+input,textarea,select{width:100%;padding:12px;margin:7px 0;border:1px solid #ccc;border-radius:8px;font-family:inherit}
+.products{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:15px}
+.card{background:white;border-radius:12px;padding:12px;text-align:center;box-shadow:0 2px 9px #0001}
+.card img{width:100%;height:170px;object-fit:contain}
+.price{color:#087b65;font-weight:bold}
+.panel{background:white;padding:16px;border-radius:12px;margin:20px 0}
+.hidden{display:none}
+footer{background:#123b50;color:white;text-align:center;padding:22px}
+</style>
+</head>
+<body>
+
+<header>
+<h1>شیرآلات ملاغلام</h1>
+<p>خانه را با کیفیت بساز، زندگی را زیباتر کن</p>
+</header>
+
+<nav>
+<a href="#products">محصولات</a>
+<a href="#cart">سبد خرید</a>
+<a href="#admin">مدیریت فروشگاه</a>
+</nav>
+
+<main>
+<section id="products">
+<h2>محصولات فروشگاه</h2>
+<div class="products" id="productList"></div>
+</section>
+
+<section id="cart" class="panel">
+<h2>سبد خرید</h2>
+<div id="cartItems">سبد خرید خالی است.</div>
+<p>مجموع: <b id="total">۰ تومان</b></p>
+</section>
+
+<section id="admin" class="panel">
+<h2>مدیریت محصولات</h2>
+<p>از این قسمت می‌توانی محصولات فروشگاه را اضافه کنی.</p>
+
+<input id="name" placeholder="نام محصول">
+<input id="price" type="number" placeholder="قیمت به تومان">
+
+<select id="category">
+<option>شیرآلات</option>
+<option>سینک ظرفشویی</option>
+<option>دوش حمام</option>
+<option>اجاق گاز</option>
+<option>هود</option>
+<option>سایر محصولات</option>
+</select>
+
+<label>عکس محصول را از گوشی انتخاب کن:</label>
+<input id="photo" type="file" accept="image/*">
+
+<textarea id="description" placeholder="توضیحات محصول"></textarea>
+
+<button onclick="addProduct()">ثبت محصول جدید</button>
+<p id="message"></p>
+</section>
+</main>
+
+<footer>
+شیرآلات ملاغلام
+<p>خانه را با کیفیت بساز، زندگی را زیباتر کن</p>
+</footer>
+
+<script>
+let products=JSON.parse(localStorage.getItem("shopProducts")||"[]");
+let cart=[];
+
+function save(){
+localStorage.setItem("shopProducts",JSON.stringify(products));
+}
+
+function money(n){
+return Number(n).toLocaleString("fa-IR")+" تومان";
+}
+
+function showProducts(){
+document.getElementById("productList").innerHTML=
+products.map((p,i)=>`
+<div class="card">
+<img src="${p.photo}" alt="${p.name}">
+<h3>${p.name}</h3>
+<p>${p.category}</p>
+<p>${p.description||""}</p>
+<p class="price">${money(p.price)}</p>
+<button onclick="addCart(${i})">افزودن به سبد</button>
+<button onclick="deleteProduct(${i})">حذف محصول</button>
+</div>`).join("") || "هنوز محصولی اضافه نشده است.";
+}
+
+function addProduct(){
+let name=document.getElementById("name").value.trim();
+let price=document.getElementById("price").value;
+let category=document.getElementById("category").value;
+let description=document.getElementById("description").value;
+let file=document.getElementById("photo").files[0];
+
+if(!name||!price||Number(price)<=0||!file){
+alert("نام، قیمت و عکس محصول را وارد کن.");
+return;
+}
+if(file.size>700000){
+alert("لطفاً عکسی کوچک‌تر از ۷۰۰ کیلوبایت انتخاب کن.");
+return;
+}
+
+let reader=new FileReader();
+reader.onload=function(){
+products.push({
+name,price:Number(price),category,description,
+photo:reader.result
+});
+try{
+save();
+showProducts();
+document.getElementById("message").textContent="محصول اضافه شد.";
+document.getElementById("name").value="";
+document.getElementById("price").value="";
+document.getElementById("description").value="";
+document.getElementById("photo").value="";
+}catch(e){
+products.pop();
+alert("حافظه مرورگر پر شده است.");
+}
+};
+reader.readAsDataURL(file);
+}
+
+function deleteProduct(i){
+if(confirm("این محصول حذف شود؟")){
+products.splice(i,1);
+save();
+showProducts();
+}
+}
+
+function addCart(i){
+cart.push(products[i]);
+showCart();
+}
+
+function showCart(){
+document.getElementById("cartItems").innerHTML=
+cart.length?cart.map((p,i)=>`
+<p>${p.name} - ${money(p.price)}
+<button onclick="removeCart(${i})">حذف</button></p>`
+).join(""):"سبد خرید خالی است.";
+
+document.getElementById("total").textContent=
+money(cart.reduce((s,p)=>s+Number(p.price),0));
+}
+
+function removeCart(i){
+cart.splice(i,1);
+showCart();
+}
+
+showProducts();
+showCart();
+</script>
+</body>
+</html>
