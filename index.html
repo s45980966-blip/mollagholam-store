@@ -4,12 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>شیرآلات ملاغلام</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Tahoma;background:#f2f5f6;color:#222}
 header{background:#123b50;color:white;text-align:center;padding:28px 12px}
 header h1{margin:0 0 12px}
-nav{background:white;padding:13px;text-align:center;position:sticky;top:0}
+nav{background:white;padding:13px;text-align:center;position:sticky;top:0;z-index:5}
 nav a{margin:0 9px;color:#123b50;text-decoration:none}
 main{max-width:950px;margin:auto;padding:16px}
 h2{color:#123b50}
@@ -20,10 +21,16 @@ input,textarea,select{width:100%;padding:12px;margin:7px 0;border:1px solid #ccc
 .card img{width:100%;height:170px;object-fit:contain}
 .price{color:#087b65;font-weight:bold}
 .panel{background:white;padding:16px;border-radius:12px;margin:20px 0}
-.hidden{display:none}
+.qty{display:flex;align-items:center;justify-content:center;gap:8px}
+.qty button{padding:5px 12px}
+.small{background:#555}
+.send{width:100%;padding:15px;font-size:16px}
+.hidden{display:none!important}
 footer{background:#123b50;color:white;text-align:center;padding:22px}
+.admin-login{background:#123b50;color:white}
 </style>
 </head>
+
 <body>
 
 <header>
@@ -34,24 +41,53 @@ footer{background:#123b50;color:white;text-align:center;padding:22px}
 <nav>
 <a href="#products">محصولات</a>
 <a href="#cart">سبد خرید</a>
-<a href="#admin">مدیریت فروشگاه</a>
+<a href="#adminLogin">مدیریت</a>
 </nav>
 
 <main>
+
 <section id="products">
 <h2>محصولات فروشگاه</h2>
 <div class="products" id="productList"></div>
 </section>
 
 <section id="cart" class="panel">
-<h2>سبد خرید</h2>
+<h2>سبد خرید من</h2>
 <div id="cartItems">سبد خرید خالی است.</div>
 <p>مجموع: <b id="total">۰ تومان</b></p>
+
+<hr>
+
+<h2>اطلاعات تحویل سفارش</h2>
+<input id="customerName" placeholder="نام و نام خانوادگی">
+<input id="customerPhone" type="tel" placeholder="شماره تماس">
+<textarea id="customerAddress" rows="3" placeholder="آدرس کامل تحویل سفارش"></textarea>
+
+<button class="send" onclick="submitOrder()">
+ثبت سفارش و ارسال پیامک
+</button>
+
+<p id="orderMessage"></p>
 </section>
 
-<section id="admin" class="panel">
-<h2>مدیریت محصولات</h2>
-<p>از این قسمت می‌توانی محصولات فروشگاه را اضافه کنی.</p>
+<!-- ورود مدیر -->
+<section id="adminLogin" class="panel">
+<h2>ورود مدیریت فروشگاه</h2>
+<p>این بخش مخصوص مدیر فروشگاه است.</p>
+
+<input id="adminPassword" type="password" placeholder="رمز عبور مدیریت">
+
+<button class="admin-login" onclick="loginAdmin()">ورود به مدیریت</button>
+
+<p id="loginMessage"></p>
+</section>
+
+<!-- پنل مدیریت، در ابتدا مخفی -->
+<section id="adminPanel" class="panel hidden">
+
+<h2>مدیریت محصولات فروشگاه</h2>
+
+<p>از این قسمت می‌توانی محصولات را اضافه یا حذف کنی.</p>
 
 <input id="name" placeholder="نام محصول">
 <input id="price" type="number" placeholder="قیمت به تومان">
@@ -65,14 +101,23 @@ footer{background:#123b50;color:white;text-align:center;padding:22px}
 <option>سایر محصولات</option>
 </select>
 
-<label>عکس محصول را از گوشی انتخاب کن:</label>
+<label>انتخاب عکس محصول:</label>
 <input id="photo" type="file" accept="image/*">
 
 <textarea id="description" placeholder="توضیحات محصول"></textarea>
 
 <button onclick="addProduct()">ثبت محصول جدید</button>
+
 <p id="message"></p>
+
+<hr>
+<h3>محصولات ثبت‌شده</h3>
+<div id="adminProducts"></div>
+
+<button class="small" onclick="logoutAdmin()">خروج از مدیریت</button>
+
 </section>
+
 </main>
 
 <footer>
@@ -81,8 +126,12 @@ footer{background:#123b50;color:white;text-align:center;padding:22px}
 </footer>
 
 <script>
-let products=JSON.parse(localStorage.getItem("shopProducts")||"[]");
-let cart=[];
+
+const SELLER_PHONE = "09912776430";
+const ADMIN_PASSWORD = "Starpikenz";
+
+let products = JSON.parse(localStorage.getItem("shopProducts") || "[]");
+let cart = [];
 
 function save(){
 localStorage.setItem("shopProducts",JSON.stringify(products));
@@ -92,89 +141,263 @@ function money(n){
 return Number(n).toLocaleString("fa-IR")+" تومان";
 }
 
+function safe(s){
+return String(s??"").replace(/[&<>"']/g,c=>({
+"&":"&amp;",
+"<":"&lt;",
+">":"&gt;",
+'"':"&quot;",
+"'":"&#39;"
+}[c]));
+}
+
 function showProducts(){
-document.getElementById("productList").innerHTML=
+
+document.getElementById("productList").innerHTML =
 products.map((p,i)=>`
 <div class="card">
-<img src="${p.photo}" alt="${p.name}">
-<h3>${p.name}</h3>
-<p>${p.category}</p>
-<p>${p.description||""}</p>
+<img src="${p.photo}" alt="${safe(p.name)}">
+<h3>${safe(p.name)}</h3>
+<p>${safe(p.category)}</p>
+<p>${safe(p.description||"")}</p>
 <p class="price">${money(p.price)}</p>
-<button onclick="addCart(${i})">افزودن به سبد</button>
+<button onclick="addCart(${i})">افزودن به سبد خرید</button>
+</div>
+`).join("") || "هنوز محصولی اضافه نشده است.";
+
+}
+
+function loginAdmin(){
+
+let password = document.getElementById("adminPassword").value;
+
+if(password === ADMIN_PASSWORD){
+
+document.getElementById("adminPanel").classList.remove("hidden");
+document.getElementById("loginMessage").textContent="ورود موفقیت‌آمیز بود.";
+document.getElementById("adminPassword").value="";
+
+showAdminProducts();
+
+document.getElementById("adminPanel").scrollIntoView({
+behavior:"smooth"
+});
+
+}else{
+
+document.getElementById("loginMessage").textContent="رمز عبور اشتباه است.";
+
+}
+
+}
+
+function logoutAdmin(){
+
+document.getElementById("adminPanel").classList.add("hidden");
+document.getElementById("loginMessage").textContent="از مدیریت خارج شدی.";
+
+}
+
+function showAdminProducts(){
+
+document.getElementById("adminProducts").innerHTML =
+products.map((p,i)=>`
+<div class="card">
+<h3>${safe(p.name)}</h3>
+<p>${money(p.price)}</p>
 <button onclick="deleteProduct(${i})">حذف محصول</button>
-</div>`).join("") || "هنوز محصولی اضافه نشده است.";
+</div>
+`).join("") || "محصولی ثبت نشده است.";
+
 }
 
 function addProduct(){
+
 let name=document.getElementById("name").value.trim();
 let price=document.getElementById("price").value;
 let category=document.getElementById("category").value;
 let description=document.getElementById("description").value;
 let file=document.getElementById("photo").files[0];
 
-if(!name||!price||Number(price)<=0||!file){
+if(!name || !price || Number(price)<=0 || !file){
 alert("نام، قیمت و عکس محصول را وارد کن.");
 return;
 }
+
 if(file.size>700000){
-alert("لطفاً عکسی کوچک‌تر از ۷۰۰ کیلوبایت انتخاب کن.");
+alert("حجم عکس باید کمتر از ۷۰۰ کیلوبایت باشد.");
 return;
 }
 
 let reader=new FileReader();
+
 reader.onload=function(){
+
 products.push({
-name,price:Number(price),category,description,
+name:name,
+price:Number(price),
+category:category,
+description:description,
 photo:reader.result
 });
+
 try{
+
 save();
 showProducts();
-document.getElementById("message").textContent="محصول اضافه شد.";
+showAdminProducts();
+
+document.getElementById("message").textContent="محصول با موفقیت اضافه شد.";
+
 document.getElementById("name").value="";
 document.getElementById("price").value="";
 document.getElementById("description").value="";
 document.getElementById("photo").value="";
+
 }catch(e){
+
 products.pop();
 alert("حافظه مرورگر پر شده است.");
+
 }
+
 };
+
 reader.readAsDataURL(file);
+
 }
 
 function deleteProduct(i){
-if(confirm("این محصول حذف شود؟")){
+
+if(confirm("آیا از حذف این محصول مطمئنی؟")){
+
 products.splice(i,1);
 save();
 showProducts();
+showAdminProducts();
+
 }
+
 }
 
 function addCart(i){
-cart.push(products[i]);
+
+let product=products[i];
+
+let found=cart.find(x=>
+x.product.name===product.name &&
+x.product.price===product.price
+);
+
+if(found){
+found.quantity++;
+}else{
+cart.push({
+product:product,
+quantity:1
+});
+}
+
 showCart();
+
 }
 
 function showCart(){
-document.getElementById("cartItems").innerHTML=
-cart.length?cart.map((p,i)=>`
-<p>${p.name} - ${money(p.price)}
-<button onclick="removeCart(${i})">حذف</button></p>`
-).join(""):"سبد خرید خالی است.";
 
-document.getElementById("total").textContent=
-money(cart.reduce((s,p)=>s+Number(p.price),0));
+document.getElementById("cartItems").innerHTML =
+cart.length ? cart.map((item,i)=>`
+<div class="card">
+<p><b>${safe(item.product.name)}</b></p>
+<p>${money(item.product.price)}</p>
+
+<div class="qty">
+<button onclick="changeQty(${i},-1)">−</button>
+<b>${item.quantity.toLocaleString("fa-IR")}</b>
+<button onclick="changeQty(${i},1)">+</button>
+<button class="small" onclick="removeCart(${i})">حذف</button>
+</div>
+</div>
+`).join("") : "سبد خرید خالی است.";
+
+let total=cart.reduce((s,x)=>
+s+Number(x.product.price)*x.quantity,0);
+
+document.getElementById("total").textContent=money(total);
+
+}
+
+function changeQty(i,amount){
+
+cart[i].quantity+=amount;
+
+if(cart[i].quantity<=0){
+cart.splice(i,1);
+}
+
+showCart();
+
 }
 
 function removeCart(i){
+
 cart.splice(i,1);
 showCart();
+
+}
+
+function submitOrder(){
+
+if(cart.length===0){
+alert("سبد خرید خالی است.");
+return;
+}
+
+let name=document.getElementById("customerName").value.trim();
+let phone=document.getElementById("customerPhone").value.trim();
+let address=document.getElementById("customerAddress").value.trim();
+
+if(!name || !phone || !address){
+alert("لطفاً نام، شماره تماس و آدرس را کامل وارد کن.");
+return;
+}
+
+let total=cart.reduce((s,x)=>
+s+Number(x.product.price)*x.quantity,0);
+
+let message=
+"سلام، سفارش جدید از فروشگاه شیرآلات ملاغلام\n\n"+
+"نام خریدار: "+name+"\n"+
+"شماره تماس: "+phone+"\n"+
+"آدرس تحویل: "+address+"\n\n"+
+"لیست محصولات:\n";
+
+cart.forEach((item,i)=>{
+
+message+=
+(i+1)+". "+item.product.name+
+"\nتعداد: "+item.quantity+
+"\nقیمت واحد: "+money(item.product.price)+
+"\nقیمت کل: "+money(item.product.price*item.quantity)+
+"\n\n";
+
+});
+
+message+="مبلغ نهایی: "+money(total);
+message+="\nبا تشکر از فروشگاه شیرآلات ملاغلام";
+
+let smsURL="sms:"+SELLER_PHONE+"?body="+encodeURIComponent(message);
+
+document.getElementById("orderMessage").textContent=
+"پیام سفارش آماده ارسال است.";
+
+window.location.href=smsURL;
+
 }
 
 showProducts();
 showCart();
+
 </script>
+
 </body>
 </html>
